@@ -1,0 +1,30 @@
+# Publica una versión a nombre de github-actions[bot]: toma el archivo de un borrador privado,
+# comprueba su SHA-256, crea la versión pública y borra el borrador.
+name: Publicar versión
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: "Versión, p. ej. v1.3.1", required: true }
+      sha256: { description: "SHA-256 del archivo", required: true }
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      SHA256: ${{ inputs.sha256 }}
+    steps:
+      - name: Comprobar y publicar
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$|^v[0-9]+\.[0-9]+$ ]]
+          draft="borrador-$VERSION"
+          gh release download "$draft" --dir archivos
+          [ "$(ls archivos | wc -l)" = 1 ]
+          echo "$SHA256  archivos/$(ls archivos)" | sha256sum --check
+          gh release view "$draft" --json body --jq .body > notas.md
+          gh release create "$VERSION" archivos/* --title "$VERSION" --notes-file notas.md --latest
+          gh release delete "$draft" --yes
